@@ -1,0 +1,54 @@
+name: Restore Kota Demo Images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore-images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Unpack the uploaded demo ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="african_digital_solutions_kota_demo.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::The ZIP file was not found at the repository root."
+            exit 1
+          fi
+
+          mkdir -p /tmp/kota-demo assets
+          unzip -q "$ZIP" -d /tmp/kota-demo
+
+          echo "Files found inside the ZIP:"
+          find /tmp/kota-demo -type f | sort
+
+          # Restore image files while keeping the original filenames.
+          find /tmp/kota-demo -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print0 |
+          while IFS= read -r -d '' file; do
+            name="$(basename "$file")"
+            cp "$file" "assets/$name"
+          done
+
+          echo "Restored assets:"
+          find assets -maxdepth 1 -type f -print | sort
+
+      - name: Commit restored images
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain assets)" ]; then
+            echo "No new or changed images to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/
+          git commit -m "Restore kota demo image assets"
+          git push
